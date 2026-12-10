@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "Dossier": {
+      "title": "Dossier",
+      "description": "WhatsApp candidate qualification dossier with payslip and tax notice verification and rent/buy eligibility verdict.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "prospectName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^\\+?[0-9\\s\\-]{6,24}$"
+        },
+        "apartmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "projectIntent": {
+          "type": "string",
+          "enum": ["louer", "acheter", "les_deux", "inconnu"]
+        },
+        "budget": {
+          "type": "number"
+        },
+        "surface": {
+          "type": "number"
+        },
+        "monthlyIncome": {
+          "type": "number"
+        },
+        "annualTaxIncome": {
+          "type": "number"
+        },
+        "contractType": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "payslipVerified": {
+          "type": "boolean"
+        },
+        "taxNoticeVerified": {
+          "type": "boolean"
+        },
+        "rentEligible": {
+          "type": "boolean"
+        },
+        "buyEligible": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["en_cours", "eligible", "non_eligible"]
+        },
+        "eligibilityReason": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "smsSent": {
+          "type": "boolean"
+        },
+        "smsStatus": {
+          "type": "string",
+          "enum": ["non_envoye", "envoye_twilio", "simule", "erreur"]
+        },
+        "smsBody": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "prospectName",
+        "phone",
+        "apartmentId",
+        "projectIntent",
+        "payslipVerified",
+        "taxNoticeVerified",
+        "rentEligible",
+        "buyEligible",
+        "status",
+        "eligibilityReason",
+        "smsSent",
+        "smsStatus",
+        "smsBody",
+        "updatedAt"
+      ]
+    },
+    "SmsLog": {
+      "title": "SmsLog",
+      "description": "Immutable SMS confirmation dispatch log linked to a candidate dossier.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dossierId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "prospectName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^\\+?[0-9\\s\\-]{6,24}$"
+        },
+        "eligibilityStatus": {
+          "type": "string",
+          "enum": ["eligible", "non_eligible"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "deliveryMode": {
+          "type": "string",
+          "enum": ["twilio", "simulation"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["delivre", "simule", "echec"]
+        },
+        "providerSid": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "dossierId",
+        "prospectName",
+        "phone",
+        "eligibilityStatus",
+        "message",
+        "deliveryMode",
+        "status",
+        "providerSid",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/dossiers/{dossierId}": {
+      "schema": { "$ref": "#/entities/Dossier" },
+      "description": "Candidate WhatsApp qualification dossiers with verified payslip/tax notice and rent/buy verdict."
+    },
+    "/smsLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SmsLog" },
+      "description": "Immutable audit log of eligibility confirmation SMS sent to candidates."
+    }
+  }
+}

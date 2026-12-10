@@ -1,0 +1,151 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'dockerlite@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPhone(val) {
+      return val is string && val.size() >= 6 && val.size() <= 24 && val.matches('^\\+?[0-9\\s\\-]{6,24}$');
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidDossier(data) {
+      return data.keys().hasAll([
+          'ownerId', 'prospectName', 'phone', 'apartmentId', 'projectIntent',
+          'budget', 'surface', 'monthlyIncome', 'annualTaxIncome', 'contractType',
+          'payslipVerified', 'taxNoticeVerified', 'rentEligible', 'buyEligible',
+          'status', 'eligibilityReason', 'smsSent', 'smsStatus', 'smsBody', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'prospectName', 'phone', 'apartmentId', 'projectIntent',
+          'budget', 'surface', 'monthlyIncome', 'annualTaxIncome', 'contractType',
+          'payslipVerified', 'taxNoticeVerified', 'rentEligible', 'buyEligible',
+          'status', 'eligibilityReason', 'smsSent', 'smsStatus', 'smsBody', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.prospectName is string && data.prospectName.size() <= 80
+        && isValidPhone(data.phone)
+        && data.apartmentId is string && data.apartmentId.size() >= 1 && data.apartmentId.size() <= 64
+        && data.projectIntent in ['louer', 'acheter', 'les_deux', 'inconnu']
+        && (data.budget == null || (data.budget is number && data.budget >= 0 && data.budget <= 10000000))
+        && (data.surface == null || (data.surface is number && data.surface >= 0 && data.surface <= 5000))
+        && (data.monthlyIncome == null || (data.monthlyIncome is number && data.monthlyIncome >= 0 && data.monthlyIncome <= 500000))
+        && (data.annualTaxIncome == null || (data.annualTaxIncome is number && data.annualTaxIncome >= 0 && data.annualTaxIncome <= 5000000))
+        && (data.contractType == null || (data.contractType is string && data.contractType.size() <= 40))
+        && data.payslipVerified is bool
+        && data.taxNoticeVerified is bool
+        && data.rentEligible is bool
+        && data.buyEligible is bool
+        && data.status in ['en_cours', 'eligible', 'non_eligible']
+        && data.eligibilityReason is string && data.eligibilityReason.size() <= 400
+        && data.smsSent is bool
+        && data.smsStatus in ['non_envoye', 'envoye_twilio', 'simule', 'erreur']
+        && data.smsBody is string && data.smsBody.size() <= 480
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmsLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'dossierId', 'prospectName', 'phone', 'eligibilityStatus',
+          'message', 'deliveryMode', 'status', 'providerSid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'dossierId', 'prospectName', 'phone', 'eligibilityStatus',
+          'message', 'deliveryMode', 'status', 'providerSid', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.dossierId)
+        && data.prospectName is string && data.prospectName.size() <= 80
+        && isValidPhone(data.phone)
+        && data.eligibilityStatus in ['eligible', 'non_eligible']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 480
+        && data.deliveryMode in ['twilio', 'simulation']
+        && data.status in ['delivre', 'simule', 'echec']
+        && data.providerSid is string && data.providerSid.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    // 1. WhatsApp Candidate Dossiers (Contains PII: strictly owner-isolated)
+    match /dossiers/{dossierId} {
+      allow get: if isVerifiedUser() && isValidId(dossierId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(dossierId)
+        && isValidDossier(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(dossierId)
+        && isValidDossier(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().ownerId == request.auth.uid
+            && existing().status == 'en_cours'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'prospectName', 'phone', 'apartmentId', 'projectIntent',
+              'budget', 'surface', 'monthlyIncome', 'annualTaxIncome', 'contractType',
+              'payslipVerified', 'taxNoticeVerified', 'rentEligible', 'buyEligible',
+              'status', 'eligibilityReason', 'smsSent', 'smsStatus', 'smsBody', 'updatedAt'
+            ])
+          )
+          || (
+            existing().ownerId == request.auth.uid
+            && existing().status in ['eligible', 'non_eligible']
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'smsSent', 'smsStatus', 'smsBody', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(dossierId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 2. Immutable SMS Confirmation Audit Log
+    match /smsLogs/{logId} {
+      allow get: if isVerifiedUser() && isValidId(logId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidSmsLog(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/dossiers/$(incoming().dossierId))
+        && get(/databases/$(database)/documents/dossiers/$(incoming().dossierId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(logId) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "LocaFlow",
+  "description": "Agent WhatsApp automatisé pour la qualification de demandes de location d'appartement (budget, surface) et l'envoi de confirmations d'éligibilité par SMS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
